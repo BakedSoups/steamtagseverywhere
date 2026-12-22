@@ -3,12 +3,11 @@ import argparse
 import json
 import time
 from itertools import batched
-from pathlib import Path
 
 import requests
 
-HERE = Path(__file__).resolve().parent
-OUTPUT = HERE / "store_reviews.json"
+from . import CATALOG, REVIEWS
+
 URL = "https://api.steampowered.com/IStoreBrowseService/GetItems/v1/"
 
 
@@ -58,9 +57,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--missing", action="store_true", help="Only fetch missing summaries")
     args = parser.parse_args()
-    games = json.loads((HERE / "games.json").read_text(encoding="utf-8"))
+    games = json.loads(CATALOG.read_text(encoding="utf-8"))
     apps = sorted({g["steamId"] for g in games})
-    reviews = json.loads(OUTPUT.read_text(encoding="utf-8")) if OUTPUT.exists() else {}
+    reviews = json.loads(REVIEWS.read_text(encoding="utf-8")) if REVIEWS.exists() else {}
     if args.missing:
         apps = [app for app in apps if app not in reviews]
     with requests.Session() as session:
@@ -83,9 +82,9 @@ def main():
                 reviews[app] = summary
     if not reviews:
         raise ValueError("No Steam reviews returned")
-    tmp = OUTPUT.with_suffix(".tmp")
+    tmp = REVIEWS.with_suffix(".tmp")
     tmp.write_text(json.dumps(reviews, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    tmp.replace(OUTPUT)
+    tmp.replace(REVIEWS)
     print(f"Saved {len(reviews):,} Steam summaries")
 
 

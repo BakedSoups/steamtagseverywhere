@@ -7,8 +7,7 @@ from pathlib import Path
 from unittest.mock import Mock
 
 import game_shelf
-import prices
-import reviews
+from database import build, prices, reviews
 
 
 class ReviewTests(unittest.TestCase):
@@ -42,7 +41,7 @@ class ReviewTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "games.sqlite3"
             with closing(sqlite3.connect(path)) as db:
-                prices.setup(db, [
+                build.setup(db, [
                     {"gameLabel": "Test", "steamId": app, "eshopId": slug}
                     for app, slug in [("413150", "test-switch"), ("10", "test-switch"),
                                       ("11", "other-switch")]

@@ -1,4 +1,4 @@
-"""US Steam and Nintendo Switch prices. Run prices.py --help for usage."""
+"""US Steam and Nintendo Switch prices. Run python -m database.prices --help for usage."""
 
 import argparse
 import html
@@ -14,44 +14,13 @@ from itertools import batched
 
 import requests
 
-from main import DATABASE, ROOT, find_games, init_db
+from . import CATALOG, DATABASE
+from .build import setup
+from .tags import find_games
 
 STEAM = "https://store.steampowered.com/api/appdetails"
 NINTENDO = "https://api.ec.nintendo.com/v1/price"
 PRODUCT = "https://www.nintendo.com/us/store/products/"
-
-
-def setup(db, games):
-    init_db(db)
-    db.executescript("""
-        CREATE TABLE IF NOT EXISTS switch_ids (
-            slug TEXT PRIMARY KEY,
-            nsuid TEXT,
-            checked_at INTEGER NOT NULL
-        );
-        CREATE TABLE IF NOT EXISTS us_prices (
-            store TEXT NOT NULL CHECK (store IN ('steam','switch')),
-            store_id TEXT NOT NULL,
-            base_cents INTEGER CHECK (base_cents >= 0),
-            current_cents INTEGER CHECK (current_cents BETWEEN 0 AND base_cents),
-            sale_ends INTEGER,
-            checked_at INTEGER NOT NULL,
-            PRIMARY KEY (store, store_id)
-        );
-        CREATE VIEW IF NOT EXISTS live_prices AS
-        SELECT store, store_id, base_cents, checked_at, sale_ends,
-            CASE
-                WHEN checked_at <= unixepoch() - 86400 THEN NULL
-                WHEN sale_ends <= unixepoch() THEN base_cents
-                ELSE current_cents
-            END AS current_cents
-        FROM us_prices;
-    """)
-    with db:
-        db.executemany(
-            "INSERT OR IGNORE INTO games (steam_id, eshop_id, game_label) VALUES (?, ?, ?)",
-            [(g["steamId"], g["eshopId"], g["gameLabel"]) for g in games],
-        )
 
 
 def switch_slug(eshop_id):
@@ -255,7 +224,7 @@ def main():
     if args.tag and not (args.show or args.deals):
         parser.error("use --tag with --show or --deals")
 
-    games = json.loads((ROOT / "games.json").read_text(encoding="utf-8"))
+    games = json.loads(CATALOG.read_text(encoding="utf-8"))
     with closing(sqlite3.connect(DATABASE)) as db:
         setup(db, games)
         if args.show or args.deals:

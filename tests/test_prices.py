@@ -3,8 +3,8 @@ import time
 import unittest
 from unittest.mock import Mock
 
-import prices
-from main import find_games, save_game
+from database import build, prices
+from database.tags import find_games, save_game
 
 
 def usd(value):
@@ -16,7 +16,7 @@ class PriceTests(unittest.TestCase):
         self.db = sqlite3.connect(":memory:")
         self.addCleanup(self.db.close)
         self.game = {"gameLabel": "Test", "steamId": "42", "eshopId": "test-switch"}
-        prices.setup(self.db, [self.game])
+        build.setup(self.db, [self.game])
         self.now = int(time.time())
 
     def read(self, store):

@@ -1,4 +1,4 @@
-"""Run beside main.py and prices.py to sync Wikidata into games.json and SQLite."""
+"""Sync Wikidata into games.json and SQLite."""
 
 import argparse
 import json
@@ -14,10 +14,9 @@ from pathlib import Path
 
 import requests
 
-import prices
-from main import DATABASE, ROOT, init_db
+from . import CATALOG, DATABASE, prices
+from .build import init_db, setup
 
-CATALOG = ROOT / "games.json"
 ENDPOINT = "https://query-next.wikidata.org/sparql"
 QUERY = """PREFIX wdt: <http://www.wikidata.org/prop/direct/>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
@@ -136,7 +135,7 @@ def run():
                 else:
                     next_catalog = time.monotonic() + 6 * 3600
             games = json.loads(CATALOG.read_text(encoding="utf-8"))
-            prices.setup(db, games)
+            setup(db, games)
             prices.refresh(db, games)
             time.sleep(15 * 60)
 

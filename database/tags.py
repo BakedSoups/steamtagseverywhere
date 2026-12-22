@@ -3,40 +3,11 @@ import json
 import sqlite3
 import time
 from contextlib import closing
-from pathlib import Path
 
 import requests
 
-ROOT = Path(__file__).resolve().parent
-DATABASE = ROOT / "games.sqlite3"
-OUTPUT = ROOT / "games_with_tags.json"
-
-
-def init_db(db):
-    db.executescript("""
-        CREATE TABLE IF NOT EXISTS games (
-            steam_id TEXT NOT NULL,
-            eshop_id TEXT NOT NULL,
-            game_label TEXT NOT NULL,
-            PRIMARY KEY (steam_id, eshop_id, game_label)
-        );
-
-        CREATE TABLE IF NOT EXISTS steam_tags (
-            steam_id TEXT NOT NULL,
-            tag TEXT NOT NULL COLLATE NOCASE,
-            votes INTEGER NOT NULL,
-            PRIMARY KEY (steam_id, tag)
-        );
-
-        CREATE INDEX IF NOT EXISTS by_tag ON steam_tags (tag, steam_id);
-
-        -- Keep aliases in games, but show each pairing only once in search results.
-        CREATE VIEW IF NOT EXISTS listings AS
-        SELECT steam_id, eshop_id,
-               coalesce(max(game_label) FILTER (WHERE game_label NOT GLOB 'Q[0-9]*'),
-                        max(game_label)) AS game_label
-        FROM games GROUP BY steam_id, eshop_id;
-    """)
+from . import CATALOG, DATABASE
+from .build import init_db
 
 
 def save_game(db, game):
@@ -100,9 +71,6 @@ def update_games(db, games):
         save_game(db, game)
         print(game["gameLabel"], game["steamTags"])
 
-    with OUTPUT.open("w", encoding="utf-8") as f:
-        json.dump(games, f, indent=4, ensure_ascii=False)
-
 
 def main():
     parser = argparse.ArgumentParser(description="Fetch Steam tags or search the local database.")
@@ -118,7 +86,7 @@ def main():
                 print(label, steam_id, eshop_id, sep="\t")
             return
 
-        with (ROOT / "games.json").open(encoding="utf-8") as f:
+        with CATALOG.open(encoding="utf-8") as f:
             games = json.load(f)
         update_games(db, games if args.all else games[:10])
 

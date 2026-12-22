@@ -236,6 +236,28 @@ document.addEventListener('keydown',e=>{
   }
 });
 prepare(JSON.parse($('data').textContent));render();
+async function refreshStars(){
+  const link=document.querySelector('.github');
+  const url='https://api.github.com/repos'+new URL(link.href).pathname;
+  let count, cached=false;
+  try {
+    const response=await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer'});
+    if(!response.ok)throw Error();
+    count=(await response.json()).stargazers_count;
+    if(!Number.isSafeInteger(count)||count<0)throw Error();
+    try { localStorage.setItem(url,String(count)); } catch {}
+  } catch {
+    try { count=Number.parseInt(localStorage.getItem(url),10); } catch { return; }
+    if(!Number.isSafeInteger(count)||count<0)return;
+    cached=true;
+  }
+  const label=count.toLocaleString('en-US');
+  $('starCount').textContent=label;
+  $('starCount').title=(cached?'Last known count · ':'')+label+(count===1?' GitHub star':' GitHub stars');
+  link.setAttribute('aria-label','Star Steam Tags Everywhere on GitHub, '+$('starCount').title);
+}
+refreshStars();
+setInterval(()=>{if(!document.hidden)refreshStars()},600000);
 async function refresh(){
   if(document.hidden)return;
   try {
