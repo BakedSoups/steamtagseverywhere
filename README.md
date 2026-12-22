@@ -46,4 +46,4 @@ The library uses bundled Steam tags when SteamSpy votes are missing. Steam suppl
 - Press **/** to search by title, alias or Steam app ID.
 - Run `python3 game_shelf.py --export SteamTagsEverywhere.html` to save a standalone copy with the current data.
 - Use `--port` to change ports, `--no-browser` to skip opening the browser or `--db /path/to/games.sqlite3` to use another database.
-- See [Updating the catalog, tags, reviews and prices](docs/maintenance.md) for the optional refresh tools and database notes.
+- The [database tools](database/) are separate from the viewer. See [Building and refreshing the catalog](docs/maintenance.md) to create a database or update tags, reviews and prices.

@@ -37,7 +37,7 @@ h2{font-size:23px;letter-spacing:-.65px;font-weight:710}
 .github:is(:hover,:focus-visible,:active) .stars .ico{color:inherit}
 .sources img{display:block;background:#fff;height:36px;border-radius:5px;object-fit:contain}
 .sources a:hover img{box-shadow:0 0 0 2px var(--accent)}
-.steamspy img{width:40px;padding:3px}
+.steamspy img{width:36px}
 .wikidata img{width:80px;padding:5px 4px 2px 7px}
 .control:hover,#pages button:hover,.layout button:hover{background:#213340;border-color:#476474}
 .control[aria-expanded=true],#pages [aria-current],.link:hover{border-color:#42cdb3;color:#a4ffea;background:#143c39}
@@ -208,7 +208,7 @@ dialog::backdrop{background:#040a10c7;backdrop-filter:blur(4px)}
   .sources{gap:5px}
   .sources span{max-width:50px;white-space:normal;line-height:1.15}
   .sources img{height:32px}
-  .steamspy img{width:35px}
+  .steamspy img{width:32px}
   .wikidata img{width:66px}
   .github{font-size:13px;padding:6px 8px;gap:6px}
   .stars{padding-left:6px}
