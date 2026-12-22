@@ -1,5 +1,6 @@
-"""View a Steam/Switch catalog locally, or export a portable HTML snapshot."""
+"""Browse Switch prices and Steam tags locally, or export a portable HTML snapshot."""
 import argparse
+import base64
 import json
 import re
 import sqlite3
@@ -50,6 +51,7 @@ def import_tags(path):
 
 
 def catalog(path):
+    reviews = json.loads((HERE / "store_reviews.json").read_text(encoding="utf-8"))
     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
         db.execute("BEGIN")
         games = {}
@@ -68,39 +70,50 @@ def catalog(path):
             for app, tag in db.execute("SELECT steam_id, tag FROM steam_store_tags ORDER BY position"):
                 if app in games and app not in direct:
                     games[app]["tags"].append(tag)
-        quotes = {(store, key): [base, current, checked, end]
-                  for store, key, base, current, checked, end in db.execute("""
-                    SELECT store, store_id, base_cents, current_cents, checked_at, sale_ends
-                    FROM live_prices""")}
+        quotes = {key: [base, current, checked, end]
+                  for key, base, current, checked, end in db.execute("""
+                    SELECT store_id, base_cents, current_cents, checked_at, sale_ends
+                    FROM live_prices WHERE store = 'switch'""")}
         ids = dict(db.execute("SELECT slug, nsuid FROM switch_ids"))
     def tag_key(tag):
         return re.sub(r"[- ]", "", tag.casefold())
 
     spellings = {"puzzleplatformer": "Puzzle-Platformer", "roguelike": "Roguelike"}
     for app, item in games.items():
+        item["reviews"] = reviews.get(app)
         tags = item["tags"] or BUNDLED_TAGS.get(app, [])
         item["tags"] = list(dict.fromkeys(spellings.setdefault(tag_key(t), t) for t in tags))
         labels = [n for n in item["names"] if not re.fullmatch(r"Q[0-9]+", n)]
         fallback = re.sub(r"-(switch-2|switch|3ds|wii-u)$", "", item["slugs"][0])
         item["name"] = max(labels, key=len) if labels else fallback.replace("-", " ").title()
-        item["steam"] = quotes.get(("steam", app))
         seen = set()
         for slug in item["slugs"]:
             if slug.endswith(("-switch-2", "-3ds", "-wii-u")):
                 continue
             key = ids.get(slug) or slug
             if key not in seen:
-                item["switch"].append([slug, quotes.get(("switch", slug))])
+                item["switch"].append([slug, quotes.get(slug)])
                 seen.add(key)
-        item["switch"].sort(key=lambda x: not x[1] or x[1][1] is None)
+        item["switch"].sort(key=lambda x: x[1][1] if x[1] and x[1][1] is not None else float("inf"))
+    # Regional Steam IDs can share a title and the exact same eShop listing.
+    sources = {(g["name"], tuple(g["slugs"])): g for g in games.values() if g["reviews"]}
+    for item in games.values():
+        if item["reviews"] is None:
+            source = sources.get((item["name"], tuple(item["slugs"])))
+            if source:
+                item["reviews"] = dict(source["reviews"], appId=source["id"])
+                if not item["tags"]:
+                    item["tags"] = source["tags"]
     data = json.dumps(list(games.values()), ensure_ascii=False, separators=(",", ":"))
     return data.replace("<", "\\u003c").encode()
 
 
 def page(data):
     html = (HERE / "index.html").read_text()
-    for name in ["style.css", "night.svg", "shelf.js"]:
+    for name in ["vendor/bootstrap.min.css", "vendor/icons.svg", "style.css", "shelf.js"]:
         html = html.replace("{{" + name + "}}", (HERE / name).read_text())
+    logo = base64.b64encode((HERE / "vendor/wikidata.png").read_bytes()).decode("ascii")
+    html = html.replace("{{wikidata}}", logo)
     return html.encode().replace(b"{{catalog}}", data)
 
 
@@ -147,7 +160,7 @@ def main():
 
     with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
         url = f"http://127.0.0.1:{server.server_port}/"
-        print(f"GameShelf  {url}  •  {db}", flush=True)
+        print(f"Steam Tags Everywhere  {url}  •  {db}", flush=True)
         if not args.no_browser:
             webbrowser.open(url)
         try:

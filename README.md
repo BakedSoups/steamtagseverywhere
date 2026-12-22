@@ -1,4 +1,4 @@
-# GameShelf
+# Steam Tags Everywhere
 
 Search your Steam and Switch catalog locally with Python 3.10+ and a browser. The server binds to 127.0.0.1 and opens SQLite in read-only mode by default. No package installation is required.
 
@@ -10,21 +10,33 @@ python3 game_shelf.py
 
 Open http://127.0.0.1:8765 if the browser doesn't launch. Use --port to change the port or --no-browser to skip opening the browser. Stop with Ctrl+C.
 
-The library reads the local database. Use `--db /path/to/games.sqlite3` for another copy. It checks the local database every minute. Keep the existing price updater running separately for fresh store prices. When only the regular price is known, the UI labels it Base. Missing prices appear as a dash. The sale filter uses either store. Tag filters require every selected tag and only match apps that already have tags.
+The library reads the local database. Use `--db /path/to/games.sqlite3` for another copy. It checks the local database every minute. Keep the existing price updater running separately for fresh store prices. When only the regular price is known, the UI labels it Base. Missing prices appear as a dash. The library shows US Switch prices in USD. The sale filter and discount sort use Switch offers only.
 
-Search titles, aliases or numeric Steam app IDs. Press / to focus search. The heart saves games in the current browser. Select a game to see store links, price check times and imported tags. Featured shows a curated selection of games first, followed by the rest alphabetically. The library covers games in your database. Steam supplies the cover art when online, with local pixel art as a fallback.
+Search titles, aliases or numeric Steam app IDs. Press / to focus search. Each card shows Steam review totals and the percentage of positive reviews, the Switch price and up to three Steam tags. Select a tag to toggle its filter. Open a game to find its full tag list, review summary, store links and price check times. Featured shows a curated selection of games first, followed by the rest alphabetically. The library covers games in your database. A dark placeholder appears while Steam cover art loads or if it is unavailable.
 
 To create a separate HTML snapshot that can open without a server, run
 
 ```sh
-python3 game_shelf.py --export GameShelf.html
+python3 game_shelf.py --export SteamTagsEverywhere.html
 ```
 
-The snapshot keeps the prices at export time. Re-export it to include changes.
+The snapshot keeps the prices at export time. Re-export it to include changes. The viewer embeds its Bootstrap styles, Bootstrap Icons and Wikidata logo locally. The compiled stylesheet is included alongside its Sass source in `vendor/`.
+
+## Price and review filters
+
+Use the **Switch discount** slider to set the minimum percentage off the regular price. Set it to 1% for any discount or 0% for all prices. Use the **Steam reviews** slider to set the minimum percentage of positive reviews. At zero, the slider shows **Any** and includes games without reviews. Both filters work alongside title searches and tag filters.
+
+## Steam reviews
+
+The viewer reads `store_reviews.json` alongside the local database. Run `venv/bin/python reviews.py` to refresh the bundled summaries, or add `--missing` to fetch only new or unavailable entries. The updater uses the same environment as the price tools below. The library picks up the file on its next refresh.
+
+The updater requests the overall review summary for each app from Steam. For games missing from the Steam store response, it checks SteamSpy for recorded positive and negative votes. The bundled [Super Bomberman R Online](https://steambase.io/games/super-bomberman-r-online/reviews) review totals and tags come from Steambase. When an app lacks a summary, the viewer can use another Steam release with the same title and identical eShop listings. Game details identify these sources. A missing summary displays “Reviews unavailable” and a confirmed zero count displays “No reviews yet”.
 
 ## How tag filtering works
 
-The tag picker counts unique Steam apps across the full set of matching games before pagination. Selecting a tag requires that tag in addition to the other checked tags. Choices with no matches disappear. Removing filters restores them. Searching within the tag picker only filters the choices.
+The tag picker counts unique Steam apps across the full set of matching games before pagination. Choose **Include** to require a tag or **Exclude** to hide any game with that tag. For example, include Action and Co-op and exclude Horror to see co-op action games without the Horror tag. Selecting the opposite option switches the filter. Press the active option again or remove its chip to clear it. **Clear tags** keeps your title search and sale filter.
+
+Clicking a tag on a game toggles inclusion. The tag picker shows active filters first, followed by tags in the current results. Searching within the picker only filters the choices.
 
 For games without SteamSpy votes the app uses a bundled snapshot of ordered Steam tags. This works in read-only mode. To persist those associations in SQLite, start the app with --import-tags. This adds a steam_store_tags table keyed by Steam ID and tag. It also fills missing votes for 21 apps with data from [SteamSpy](https://steamspy.com/api.php?request=appdetails&appid=99810). It never overwrites existing SteamSpy vote counts. The viewer prefers SteamSpy tags when they are present. Running `python3 main.py --all` will fetch SteamSpy data for the full games.json catalog. Its CLI only queries SteamSpy votes.
 

@@ -3,39 +3,56 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark">
-<title>GameShelf • Steam &amp; Switch</title>
-<style>{{style.css}}</style>
+<title>Steam Tags Everywhere</title>
+<style>{{vendor/bootstrap.min.css}}
+{{style.css}}</style>
 </head>
 <body>
+{{vendor/icons.svg}}
 <header><div class="wrap top">
-<a class="brand" href="./" aria-label="GameShelf home"><svg viewBox="0 0 18 16" fill="currentColor" aria-hidden="true"><path d="M5 0h8v2h3v3h2v11h-3v-2h-3v2H9v-2H6v2H3v-2H0V5h2V2h3z"/><path fill="#130f27" d="M5 5h2v4H5zm7 0h2v4h-2z"/></svg>GameShelf</a>
-<nav><button id="library" aria-pressed="true"><i data-icon="books"></i>Library</button><button id="saved" aria-pressed="false"><i data-icon="heart"></i>Saved <span id="savedCount">0</span></button></nav>
+<a class="brand" href="./" aria-label="Steam Tags Everywhere home"><i data-icon="tag-fill"></i>Steam Tags Everywhere</a>
+<div class="search"><i data-icon="search"></i><input type="search" placeholder="Search by title or Steam app ID" autocomplete="off" aria-label="Search by title or Steam app ID" id="search"><button aria-label="Clear search" id="clear" hidden><i data-icon="x-lg"></i></button><kbd>/</kbd></div>
 </div></header>
-<section class="banner">
-{{night.svg}}
-<div class="wrap hero">
-<h1>Game library</h1>
-<div class="search"><i data-icon="search"></i><input type="search" placeholder="Search by title or Steam app ID" autocomplete="off" aria-label="Search by title or Steam app ID" id="search"><button aria-label="Clear search" id="clear" hidden><i data-icon="x"></i></button><kbd>/</kbd></div>
-</div></section>
 <main class="wrap">
 <div class="toolbar">
-<h2 id="count" aria-live="polite"></h2>
-<div class="tools">
-<button class="control" id="sale" aria-pressed="false"><i data-icon="percent"></i>On sale</button>
-<div class="tags">
-<button class="control" id="tags" aria-expanded="false"><i data-icon="tag"></i><span>Tags</span><i data-icon="down"></i></button>
-<div id="tagMenu" hidden><input type="search" id="tagSearch" placeholder="Find a tag" aria-label="Find a tag"><small id="coverage"></small><div id="options"></div></div>
+<div class="heading">
+<h1>Game library</h1>
+<div class="matches" aria-live="polite" aria-atomic="true"><span id="count"></span> from <span role="img" aria-label="Steam" title="Steam"><i data-icon="steam"></i></span> and <span role="img" aria-label="Switch" title="Switch"><i data-icon="nintendo-switch"></i></span></div>
 </div>
-<label class="control sort"><i data-icon="sort"></i><select id="sort" aria-label="Sort games"><option value="featured">Featured</option><option value="name">Title A–Z</option><option value="steam">Lowest Steam price</option><option value="switch">Lowest Switch price</option><option value="saving">Biggest discount</option></select><i data-icon="down"></i></label>
-<div class="layout"><button aria-label="Grid view" aria-pressed="true" id="grid"><i data-icon="grid"></i></button><button aria-label="List view" aria-pressed="false" id="list"><i data-icon="list"></i></button></div>
+<div class="tools">
+<div class="rangeFilter">
+<label for="minReviews">Steam reviews</label><output id="reviewValue" for="minReviews">Any</output>
+<input class="form-range" type="range" id="minReviews" min="0" max="100" step="1" value="0" aria-label="Minimum positive Steam reviews">
+</div>
+<div class="rangeFilter">
+<label for="sale">Switch discount</label><output id="saleValue" for="sale">Any</output>
+<input class="form-range" type="range" id="sale" min="0" max="100" step="1" value="0" aria-label="Minimum Switch discount">
+</div>
+<div class="tags">
+<button class="btn btn-secondary control" id="tags" aria-expanded="false" aria-controls="tagMenu"><i data-icon="tags"></i><span>Tags</span><i data-icon="chevron-down"></i></button>
+<div id="tagMenu" hidden>
+<div class="tagHeader"><strong>Steam tags</strong><button id="clearTags">Clear tags</button></div>
+<input type="search" class="form-control" id="tagSearch" placeholder="Find a tag" aria-label="Find a tag">
+<small id="coverage">Match all included tags and hide games with any excluded tag.</small>
+<div id="options"></div>
+</div>
+</div>
+<label class="control sort"><i data-icon="sort-down"></i><select id="sort" aria-label="Sort games"><option value="featured">Featured</option><option value="name">Title A–Z</option><option value="switch">Lowest Switch price</option><option value="saving">Biggest discount</option></select><i data-icon="chevron-down"></i></label>
+<div class="layout"><button aria-label="Grid view" aria-pressed="true" id="grid"><i data-icon="grid-fill"></i></button><button aria-label="List view" aria-pressed="false" id="list"><i data-icon="list-ul"></i></button></div>
 </div></div>
 <div id="filters"></div>
 <div id="results"></div>
-<section id="empty" hidden><i data-icon="search"></i><h2></h2><p></p><button class="control" id="reset">Reset filters</button></section>
+<section id="empty" hidden><i data-icon="search"></i><h2>No games found</h2><p>Try a different title, app ID or filter.</p><button class="btn btn-secondary control" id="reset">Reset filters</button></section>
 <div id="pages"></div>
-<footer><span id="updated"></span><span>US store prices in USD</span></footer>
+<footer>
+<span id="updated"></span>
+<div class="credits">
+<a class="wikidata" href="https://www.wikidata.org/" target="_blank" rel="noopener noreferrer">Powered by <img src="data:image/png;base64,{{wikidata}}" alt="Wikidata"></a>
+<a class="btn btn-outline-primary github" href="https://github.com/BakedSoups/steamtagseverywhere" target="_blank" rel="noopener noreferrer" aria-label="Star Steam Tags Everywhere on GitHub"><i data-icon="github"></i>Star it!</a>
+</div>
+</footer>
 </main>
-<dialog id="info" aria-labelledby="gameName"><button id="close" aria-label="Close details"><i data-icon="x"></i></button><div id="details"></div></dialog>
+<dialog id="info" aria-labelledby="gameName"><button id="close" aria-label="Close details"><i data-icon="x-lg"></i></button><div id="details"></div></dialog>
 <script id="data" type="application/json">{{catalog}}</script>
 <script>{{shelf.js}}</script>
 </body></html>
