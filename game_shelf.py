@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from database import DATABASE, REVIEWS, TAGS
+from database import DATABASE, REVIEWS, SCREENSHOTS, TAGS
 
 HERE = Path(__file__).resolve().parent
 
@@ -20,6 +20,7 @@ BUNDLED_TAGS = json.loads(TAGS.read_text(encoding="utf-8"))
 
 def catalog(path):
     reviews = json.loads(REVIEWS.read_text(encoding="utf-8"))
+    screenshots = json.loads(SCREENSHOTS.read_text(encoding="utf-8")) if SCREENSHOTS.exists() else {}
     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
         db.execute("BEGIN")
         games = {}
@@ -49,6 +50,7 @@ def catalog(path):
     spellings = {"puzzleplatformer": "Puzzle-Platformer", "roguelike": "Roguelike"}
     for app, item in games.items():
         item["reviews"] = reviews.get(app)
+        item["screenshots"] = screenshots.get(app, [])
         tags = item["tags"] or BUNDLED_TAGS.get(app, [])
         item["tags"] = list(dict.fromkeys(spellings.setdefault(tag_key(t), t) for t in tags))
         labels = [n for n in item["names"] if not re.fullmatch(r"Q[0-9]+", n)]
@@ -80,9 +82,11 @@ def page(data):
     html = (HERE / "index.html").read_text()
     for name in ["vendor/bootstrap.min.css", "vendor/icons.svg", "style.css", "shelf.js"]:
         html = html.replace("{{" + name + "}}", (HERE / name).read_text())
-    for name in ("wikidata", "steamspy"):
-        logo = base64.b64encode((HERE / "vendor" / f"{name}.png").read_bytes()).decode("ascii")
-        html = html.replace("{{" + name + "}}", logo)
+    for name in ("wikidata.png", "steamspy.png", "fonts/anton.woff2", "fonts/barlow-condensed.woff2"):
+        asset = HERE / "vendor" / name
+        encoded = base64.b64encode(asset.read_bytes()).decode("ascii")
+        html = html.replace("{{" + asset.stem + "}}", encoded)
+    html = html.replace("{{font_license}}", (HERE / "vendor/fonts/OFL.txt").read_text(encoding="utf-8"))
     return html.encode().replace(b"{{catalog}}", data)
 
 

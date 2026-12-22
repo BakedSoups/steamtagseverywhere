@@ -23,6 +23,9 @@ function prepare(records) {
     g.text=norm([g.name,...g.names,...g.slugs,g.id].join(' '));
     g.rank=featured.indexOf(g.id);
     if(g.rank<0)g.rank=featured.length;
+    // Weight sentiment strongly and give each additional review diminishing influence.
+    const r=g.reviews;
+    g.relevance=r?.count ? (r.positive/100)**2 * Math.log1p(r.count) : -1;
     byID.set(g.id,g);
     checked=Math.max(checked,...g.switch.map(s=>s[1]?.[2]||0));
   }
@@ -44,16 +47,63 @@ function row(p){
   const sale=discount(p);
   let value;
   if(p?.[1]!=null){
-    value=(sale?'<span class="discount">−'+sale+'%</span><del>'+money(p[0])+'</del>':'')+money(p[1]);
+    value=money(p[1])+(sale?'<del>'+money(p[0])+'</del><span class="discount">−'+sale+'%</span>':'');
   }else if(p?.[0]!=null){
-    value='<span class="na">Base</span>'+money(p[0]);
-  }else value='<span class="na" title="Price unavailable">—</span>';
-  return '<div class="row"><span class="left">'+icon('nintendo-switch')+'Switch</span><span class="price">'+value+'</span></div>';
+    value=money(p[0])+'<span class="na">Base</span>';
+  }else value='<span class="na">Price unavailable</span>';
+  return '<div class="row" title="Nintendo Switch"><span class="sr-only">Nintendo Switch price </span>'+icon('nintendo-switch')+'<span class="price">'+value+'</span></div>';
 }
 function cover(g) {
   return '<div class="cover"><img loading="lazy" alt="" referrerpolicy="no-referrer" src="https://shared.steamstatic.com/store_item_assets/steam/apps/'+encodeURIComponent(g.id)+'/header.jpg"></div>';
 }
-document.addEventListener('load',e=>{if(e.target.tagName==='IMG')e.target.classList.add('loaded')},true);
+document.addEventListener('error',e=>{
+  if(e.target.matches?.('.cover img'))e.target.hidden=true;
+},true);
+function screenshotURL(path,thumbnail=false){
+  const file=thumbnail?path.replace(/\.jpg$/,'.600x338.jpg'):path;
+  return 'https://shared.steamstatic.com/store_item_assets/'+file;
+}
+function galleryStrip(node,g){
+  const images=g.screenshots||[];
+  const key=images.join('|');
+  let strip=node.querySelector('.shots');
+  if(strip?.dataset.paths===key)return;
+  if(!strip){
+    strip=document.createElement('div');
+    strip.className='shots';
+    node.querySelector('.cover').after(strip);
+  }
+  strip.dataset.paths=key;
+  strip.innerHTML=images.map((path,i)=>
+    '<button data-shot="'+i+'" aria-label="Enlarge '+escapeHTML(g.name)+' screenshot '+(i+1)+'">'+
+    '<img alt="" loading="lazy" referrerpolicy="no-referrer" src="'+escapeHTML(screenshotURL(path,true))+'"></button>'
+  ).join('')||'<span class="na">No Steam screenshots available</span>';
+  strip.querySelectorAll('img').forEach((img,i)=>{
+    img.onerror=()=>{
+      img.onerror=()=>{img.parentNode.textContent='Screenshot unavailable'};
+      img.src=screenshotURL(images[i]);
+    };
+  });
+}
+let shotGame,shotNumber;
+function showShot(game,index){
+  const count=game.screenshots.length;
+  shotGame=game;
+  shotNumber=(index+count)%count;
+  $('shotTitle').textContent=game.name;
+  $('shotIndex').textContent=(shotNumber+1)+' / '+count;
+  $('previousShot').hidden=$('nextShot').hidden=count<2;
+  $('shotError').hidden=true;
+  $('fullShot').hidden=false;
+  $('fullShot').alt=game.name+' screenshot '+(shotNumber+1);
+  $('fullShot').src=screenshotURL(game.screenshots[shotNumber]);
+  if(!$('viewer').open)$('viewer').showModal();
+}
+$('fullShot').onerror=()=>{$('fullShot').hidden=true;$('shotError').hidden=false};
+$('previousShot').onclick=()=>showShot(shotGame,shotNumber-1);
+$('nextShot').onclick=()=>showShot(shotGame,shotNumber+1);
+$('closeShot').onclick=()=>$('viewer').close();
+$('viewer').onclick=e=>{if(e.target===$('viewer'))$('viewer').close()};
 function reviewRow(g,full=false){
   const r=g.reviews;
   let value=r?'No reviews yet':'Reviews unavailable';
@@ -61,11 +111,11 @@ function reviewRow(g,full=false){
     const rating=r.label && (r.source||r.count>=10)?escapeHTML(r.label):'';
     const count=r.count.toLocaleString('en-US')+(r.count===1?' review':' reviews');
     const tone=r.positive>=70?'positive':r.positive>=40?'mixed':'negative';
-    value='<span class="rating '+tone+'">'+r.positive+'% positive</span> · '+count;
-    if(full && rating)value=rating+' · '+value;
+    value='<span class="rating '+tone+'"><strong>'+r.positive+'%</strong> positive</span> <span>'+count+'</span>';
+    if(full && rating)value+=' <span class="reviewLabel">'+rating+'</span>';
   }
   return '<div class="reviews" title="'+escapeHTML(r?.label || 'Steam reviews')+'">'+icon('steam')+
-    '<span><span class="sr-only">Steam reviews · </span>'+value+'</span></div>';
+    '<span class="sr-only">Steam reviews · </span>'+value+'</div>';
 }
 function tagList(g,full=false){
   const tags=full?g.tags:g.tags.slice(0,3);
@@ -73,15 +123,75 @@ function tagList(g,full=false){
     '<button class="chip" aria-pressed="'+(filters.get(t)==='include')+'" data-tag="'+escapeHTML(t)+'">'+escapeHTML(t)+'</button>'
   ).join('')||'<span class="na">No Steam tags</span>')+'</div>';
 }
+// Keep whole tags on one line in cards. The details dialog always shows every tag.
+const tagWidths=new ResizeObserver(entries=>{
+  for(const {target} of entries)for(const chip of target.children)chip.hidden=false;
+  const overflow=[];
+  for(const {target} of entries){
+    const right=target.getBoundingClientRect().right;
+    for(const chip of target.children){
+      if(chip.getBoundingClientRect().right>right+0.5)overflow.push(chip);
+    }
+  }
+  for(const chip of overflow)chip.hidden=true;
+});
+// Keep recent covers mounted on their cards when filtering or switching back and forth.
+const cards=new Map();
 function card(g){
   const title=escapeHTML(g.name);
-  return '<article class="card">'+cover(g)+'<div class="title"><button class="open" data-game="'+escapeHTML(g.id)+'" title="'+title+'">'+title+'</button>'+
-    reviewRow(g)+'</div><div class="rows">'+row(g.offer)+tagList(g)+'</div></article>';
+  const body='<div class="title"><button class="open" data-game="'+escapeHTML(g.id)+'" title="'+title+'">'+title+'</button>'+
+    reviewRow(g)+'</div><div class="rows">'+row(g.offer)+tagList(g)+'</div>';
+  let entry=cards.get(g.id);
+  if(!entry){
+    const node=document.createElement('article');
+    node.className='card';
+    node.innerHTML=cover(g);
+    entry={node};
+  }
+  if(entry.body!==body){
+    const node=entry.node;
+    if(entry.body){
+      tagWidths.unobserve(node.querySelector('.tagline'));
+      node.querySelector('.title').remove();
+      node.querySelector('.rows').remove();
+    }
+    node.insertAdjacentHTML('beforeend',body);
+    entry.body=body;
+  }
+  if($('results').classList.contains('gallery'))galleryStrip(entry.node,g);
+  cards.delete(g.id);
+  cards.set(g.id,entry);
+  return entry.node;
+}
+function renderCards(visible){
+  const grid=$('results');
+  const next=visible.map(card);
+  for(const node of [...grid.children]){
+    if(!next.includes(node)){
+      tagWidths.unobserve(node.querySelector('.tagline'));
+      node.remove();
+    }
+  }
+  next.forEach((node,i)=>{
+    if(grid.children[i]!==node)grid.insertBefore(node,grid.children[i]||null);
+    tagWidths.observe(node.querySelector('.tagline'));
+  });
+  // Limit retained DOM and images to three pages, including the current one.
+  while(cards.size>size*3)cards.delete(cards.keys().next().value);
 }
 function matchResults(){
   const q=norm($('search').value), words=q.split(' '),sort=$('sort').value;
   const selected=[...filters], minDiscount=Number($('sale').value), minReviews=Number($('minReviews').value);
+  const min=$('minCount').valueAsNumber, max=$('maxCount').valueAsNumber;
+  const invalid=!$('minCount').validity.valid || !$('maxCount').validity.valid;
+  $('emptyReason').textContent=invalid?'Enter whole review counts of zero or more.':
+    min>max?'The minimum review count must be at or below the maximum.':'Try a different title, app ID or filter.';
+  $('niche').hidden=invalid || min>max || !(max<200);
+  if(invalid || min>max)return [];
   const results=games.filter(g=>{
+    if(!Number.isNaN(min) || !Number.isNaN(max)){
+      if(!g.reviews || g.reviews.count<min || g.reviews.count>max)return false;
+    }
     if(minReviews && (!g.reviews?.count || g.reviews.positive<minReviews))return false;
     g.offer=switchPrice(g,minDiscount,sort);
     return discount(g.offer)>=minDiscount &&
@@ -93,6 +203,7 @@ function matchResults(){
   return results.sort((a,b)=>{
     let order=0;
     if(sort==='featured')order=score(a)-score(b)||a.rank-b.rank;
+    if(sort==='relevance')order=b.relevance-a.relevance;
     if(sort==='saving')order=discount(b.offer)-discount(a.offer);
     if(sort==='switch')order=cost(a)-cost(b);
     return order||byName.compare(a.name,b.name);
@@ -105,13 +216,18 @@ function updateRange(input,output,unit,empty){
   input.setAttribute('aria-valuetext',value?'At least '+value+'% '+unit:empty);
   input.style.setProperty('--score',value+'%');
 }
+function updateSliders(){
+  updateRange($('sale'),$('saleValue'),'off','All prices');
+  updateRange($('minReviews'),$('reviewValue'),'positive','Any rating');
+}
+let sliderTimer;
 function render(resetPage=false){
+  clearTimeout(sliderTimer);
+  sliderTimer=null;
   if(resetPage)page=1;
   const results=matchResults(), count=results.length, last=Math.ceil(count/size);
   page=Math.max(1,Math.min(page,last));
-  $('sort').style.width=['switch','saving'].includes($('sort').value)?'164px':'';
-  updateRange($('sale'),$('saleValue'),'off','All prices');
-  updateRange($('minReviews'),$('reviewValue'),'positive','Any rating');
+  updateSliders();
   $('clear').hidden=!$('search').value;
   document.querySelector('kbd').hidden=!$('clear').hidden;
   $('count').textContent=count.toLocaleString('en-US')+(count===1?' Steam game matching':' Steam games matching');
@@ -127,7 +243,7 @@ function render(resetPage=false){
     for(const t of game.tags)tagCounts.set(t,(tagCounts.get(t)||0)+1);
   }
   if(!$('tagMenu').hidden)showOptions();
-  $('results').innerHTML=results.slice((page-1)*size,page*size).map(card).join('');
+  renderCards(results.slice((page-1)*size,page*size));
   $('empty').hidden=!!count;
   let pages='';
   if(last>1){
@@ -186,11 +302,19 @@ function menu(open){
 }
 function reset(){
   filters.clear();$('sale').value='0';$('minReviews').value='0';
+  $('minCount').value=$('maxCount').value='';
   $('search').value='';$('sort').value='featured';render(true);
 }
 $('reset').onclick=reset;
 document.querySelector('.brand').onclick=e=>{e.preventDefault();reset()};
-$('sale').oninput=$('minReviews').oninput=()=>render(true);
+const metrics=document.querySelector('.metrics');
+metrics.oninput=e=>{
+  if(e.target.type!=='range' || !e.target.matches(':active'))return render(true);
+  updateSliders();
+  clearTimeout(sliderTimer);
+  sliderTimer=setTimeout(()=>render(true),100);
+};
+metrics.onchange=()=>{if(sliderTimer)render(true)};
 $('tags').onclick=()=>menu($('tagMenu').hidden);
 $('tagSearch').oninput=showOptions;
 $('clearTags').onclick=()=>{
@@ -203,10 +327,16 @@ $('clearTags').onclick=()=>{
 $('sort').onchange=()=>render(true);
 $('search').oninput=()=>render(true);
 $('clear').onclick=()=>{$('search').value='';$('search').focus();render(true)};
-$('grid').onclick=$('list').onclick=e=>{
-  const list=e.currentTarget.id==='list';
-  $('results').classList.toggle('list',list);press('list',list);press('grid',!list);
-};
+const layouts=['grid','list','gallery'];
+for(const layout of layouts){
+  $(layout).onclick=()=>{
+    for(const id of layouts)press(id,id===layout);
+    $('results').className=layout;
+    if(layout==='gallery'){
+      for(const node of $('results').children)galleryStrip(node,byID.get(node.querySelector('.open').dataset.game));
+    }
+  };
+}
 $('close').onclick=()=>$('info').close();
 $('info').onclose=()=>{opened=null};
 $('info').onclick=e=>{if(e.target===$('info'))$('info').close()};
@@ -215,6 +345,10 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('button');
   if(!b)return;
   const {game,tag,mode='include',page:target}=b.dataset;
+  if(b.dataset.shot!==undefined){
+    const id=b.closest('article').querySelector('.open').dataset.game;
+    showShot(byID.get(id),Number(b.dataset.shot));
+  }
   if(game)detail(byID.get(game));
   if(tag){
     if($('info').open)$('info').close();
@@ -229,6 +363,11 @@ document.addEventListener('click',e=>{
   }
 });
 document.addEventListener('keydown',e=>{
+  if($('viewer').open){
+    if(e.key==='ArrowLeft')$('previousShot').click();
+    if(e.key==='ArrowRight')$('nextShot').click();
+    return;
+  }
   if($('info').open)return;
   if(e.key==='Escape'&&!$('tagMenu').hidden){menu(false);$('tags').focus()}
   if(e.key==='/'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&e.target.tagName!=='INPUT'){

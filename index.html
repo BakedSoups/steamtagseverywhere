@@ -27,17 +27,24 @@
 <main class="wrap">
 <div class="toolbar">
 <div class="heading">
-<h1>Game library</h1>
+<div class="catalogTitle"><h1>Catalog</h1><span id="niche" role="status" hidden>Woah, niche stuff!</span></div>
 <div class="matches" aria-live="polite" aria-atomic="true"><span id="count"></span> from <span role="img" aria-label="Steam" title="Steam"><i data-icon="steam"></i></span> and <span role="img" aria-label="Switch" title="Switch"><i data-icon="nintendo-switch"></i></span></div>
 </div>
 <div class="tools">
+<div class="metrics">
 <div class="rangeFilter">
 <label for="minReviews">Steam reviews</label><output id="reviewValue" for="minReviews">Any</output>
 <input class="form-range" type="range" id="minReviews" min="0" max="100" step="1" value="0" aria-label="Minimum positive Steam reviews">
 </div>
+<div class="reviewCount" role="group" aria-label="Steam review count">
+<span>Review count</span>
+<input type="number" inputmode="numeric" min="0" placeholder="Min" id="minCount" aria-label="Minimum Steam review count">
+<input type="number" inputmode="numeric" min="0" placeholder="Max" id="maxCount" aria-label="Maximum Steam review count">
+</div>
 <div class="rangeFilter">
 <label for="sale">Switch discount</label><output id="saleValue" for="sale">Any</output>
 <input class="form-range" type="range" id="sale" min="0" max="100" step="1" value="0" aria-label="Minimum Switch discount">
+</div>
 </div>
 <div class="tags">
 <button class="btn btn-secondary control" id="tags" aria-expanded="false" aria-controls="tagMenu"><i data-icon="tags"></i><span>Tags</span><i data-icon="chevron-down"></i></button>
@@ -48,18 +55,37 @@
 <div id="options"></div>
 </div>
 </div>
-<label class="control sort"><i data-icon="sort-down"></i><select id="sort" aria-label="Sort games"><option value="featured">Featured</option><option value="name">Title A–Z</option><option value="switch">Lowest Switch price</option><option value="saving">Biggest discount</option></select><i data-icon="chevron-down"></i></label>
-<div class="layout"><button aria-label="Grid view" aria-pressed="true" id="grid"><i data-icon="grid-fill"></i></button><button aria-label="List view" aria-pressed="false" id="list"><i data-icon="list-ul"></i></button></div>
+<label class="control sort"><i data-icon="sort-down"></i><select id="sort" aria-label="Sort games">
+<option value="featured">Featured</option>
+<option value="relevance" title="Many reviews and a high percentage of positive ratings">Relevance</option>
+<option value="name">Title A–Z</option>
+<option value="switch">Lowest Switch price</option>
+<option value="saving">Biggest discount</option>
+</select><i data-icon="chevron-down"></i></label>
+<div class="layout" role="group" aria-label="Catalog layout">
+<button aria-label="Grid view" title="Grid" aria-pressed="true" id="grid"><i data-icon="grid-fill"></i></button>
+<button aria-label="List view" title="List" aria-pressed="false" id="list"><i data-icon="list-ul"></i></button>
+<button aria-label="Gallery view" title="Gallery · Steam screenshots" aria-pressed="false" id="gallery"><i data-icon="images"></i></button>
+</div>
 </div></div>
 <div id="filters"></div>
 <div id="results"></div>
-<section id="empty" hidden><i data-icon="search"></i><h2>No games found</h2><p>Try a different title, app ID or filter.</p><button class="btn btn-secondary control" id="reset">Reset filters</button></section>
+<section id="empty" hidden><i data-icon="search"></i><h2>No games found</h2><p id="emptyReason">Try a different title, app ID or filter.</p><button class="btn btn-secondary control" id="reset">Reset filters</button></section>
 <div id="pages"></div>
 <footer>
 <span id="updated"></span>
 </footer>
 </main>
 <dialog id="info" aria-labelledby="gameName"><button id="close" aria-label="Close details"><i data-icon="x-lg"></i></button><div id="details"></div></dialog>
+<dialog id="viewer" aria-labelledby="shotTitle">
+<div class="shotFrame"><img id="fullShot" referrerpolicy="no-referrer" alt=""><span hidden id="shotError">Screenshot unavailable</span></div>
+<div class="shotBar">
+<strong id="shotTitle"></strong>
+<button id="previousShot" aria-label="Previous screenshot"><i data-icon="chevron-left"></i></button>
+<span id="shotIndex" aria-live="polite"></span>
+<button id="nextShot" aria-label="Next screenshot"><i data-icon="chevron-right"></i></button>
+<button id="closeShot" aria-label="Close screenshot" autofocus><i data-icon="x-lg"></i></button>
+</div></dialog>
 <script id="data" type="application/json">{{catalog}}</script>
 <script>{{shelf.js}}</script>
 </body></html>

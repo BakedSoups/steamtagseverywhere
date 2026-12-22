@@ -45,6 +45,8 @@ The updaters modify the local JSON and database files. To keep the bundled snaps
 | `venv/bin/python -m database.tags --all` | Fetch SteamSpy tags for the entire catalog, independently of prices |
 | `venv/bin/python -m database.reviews` | Refresh Steam review summaries |
 | `venv/bin/python -m database.reviews --missing` | Fetch summaries missing from the snapshot |
+| `venv/bin/python -m database.screenshots` | Refresh up to three all-ages Steam screenshot paths per game in `store_screenshots.json` |
+| `venv/bin/python -m database.screenshots --missing` | Look up screenshot paths for games missing from the snapshot |
 | `venv/bin/python -m unittest` | Run the offline test suite |
 
 The price CLI shows both stores. The viewer only displays Switch prices. The watch command runs in the foreground. Run a display command in another terminal while it refreshes. Changes are picked up at the next successful check. A dash means the price is unknown. Only confirmed free games or zero-priced offers show $0.00. Tag filters only include games whose tags have already been fetched.
@@ -83,4 +85,6 @@ GROUP BY store;
 
 ## Viewer assets
 
-The HTML includes the Bootstrap styles, Bootstrap Icons and the SteamSpy and Wikidata logos from `vendor/`. The compiled stylesheet sits alongside its Sass source. The browser requests Steam cover art and the GitHub star count separately. Missing cover art leaves a dark placeholder.
+The viewer embeds Anton and Barlow Condensed from [vendor/fonts](../vendor/fonts/), including their [SIL Open Font License](../vendor/fonts/OFL.txt), so headings work offline.
+
+The HTML includes the Bootstrap styles, Bootstrap Icons and the SteamSpy and Wikidata logos from `vendor/`. The compiled stylesheet sits alongside its Sass source. The browser requests Steam cover art and the GitHub star count separately. Missing cover art leaves a dark placeholder. Gallery view uses the bundled screenshot paths to load images from Steam as you scroll. Both the local app and exported HTML need a connection to display new images.
