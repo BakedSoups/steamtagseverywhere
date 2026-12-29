@@ -1,10 +1,29 @@
 # Steam Tags Everywhere
 
-## How it works
+## Did you know you can search Steam and Nintendo Switch games by the same tag?
 
-<a href="https://steamspy.com/"><img src="vendor/steamspy.png" alt="" width="30" align="absmiddle"> SteamSpy</a> supplies community tags for each Steam app ID. [Wikidata](https://www.wikidata.org/) connects that ID to the game’s Nintendo eShop listing. Together, they let you find Nintendo Switch games by Steam tag.
+This project is built around one Wikidata query that matches the Steam and Switch versions of a game.
 
-For example, *Stardew Valley* is Steam app `413150`. Wikidata links it to `stardew-valley-switch`, so searching for **Farming Sim** brings up the [Switch edition](https://www.nintendo.com/us/store/products/stardew-valley-switch/).
+```sparql
+SELECT DISTINCT ?gameLabel ?steamId ?eshopId WHERE {
+  ?game wdt:P1733 ?steamId ;
+        wdt:P8084 ?eshopId .
+  FILTER(REGEX(?eshopId, "-switch/?$"))
+  SERVICE wikibase:label {
+    bd:serviceParam wikibase:language "en".
+  }
+}
+```
+
+[Run this query on Wikidata](https://query.wikidata.org/#SELECT%20DISTINCT%20%3FgameLabel%20%3FsteamId%20%3FeshopId%20WHERE%20%7B%0A%20%20%3Fgame%20wdt%3AP1733%20%3FsteamId%20%3B%0A%20%20%20%20%20%20%20%20wdt%3AP8084%20%3FeshopId%20.%0A%20%20FILTER%28REGEX%28%3FeshopId%2C%20%22-switch%2F%3F%24%22%29%29%0A%20%20SERVICE%20wikibase%3Alabel%20%7B%0A%20%20%20%20bd%3AserviceParam%20wikibase%3Alanguage%20%22en%22.%0A%20%20%7D%0A%7D)
+
+- `P1733` gives you the Steam app ID.
+- `P8084` gives you the Nintendo eShop ID.
+- `FILTER` keeps eShop listings ending in `-switch` or `-switch/`.
+
+For example, Wikidata pairs *Stardew Valley*’s Steam ID `413150` with `stardew-valley-switch`. We use that Steam ID to get tags from [SteamSpy](https://steamspy.com/), so searching for **Farming Sim** finds the Switch version too.
+
+[Browse the catalog](https://tagshopper.com) · [Update the hosted snapshot](docs/maintenance.md#publish-the-vercel-snapshot)
 
 ![Steam Tags Everywhere showing Stardew Valley, Hades, Hollow Knight and Celeste with Steam tags, review scores and Switch prices](docs/images/library.jpg)
 

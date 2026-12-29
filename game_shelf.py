@@ -3,6 +3,7 @@ import argparse
 import base64
 import json
 import re
+import shutil
 import sqlite3
 import webbrowser
 from contextlib import closing
@@ -10,9 +11,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from database import DATABASE, REVIEWS, SCREENSHOTS, TAGS
+from database import DATA, DATABASE, REVIEWS, SCREENSHOTS, TAGS
 
 HERE = Path(__file__).resolve().parent
+STEAM = DATA / "steam.json.gz"
+DOWNLOAD = "SteamTagsEverywhere.html"
 
 # Steam's ordered store tags have no vote counts. Keep SteamSpy votes separate.
 BUNDLED_TAGS = json.loads(TAGS.read_text(encoding="utf-8"))
@@ -78,8 +81,9 @@ def catalog(path):
     return data.replace("<", "\\u003c").encode()
 
 
-def page(data):
+def page(data, *, snapshot=False, hosted=False):
     html = (HERE / "index.html").read_text()
+    html = html.replace("{{mode}}", "hosted" if hosted else "snapshot" if snapshot else "live")
     for name in ["vendor/bootstrap.min.css", "vendor/icons.svg", "style.css", "shelf.js"]:
         html = html.replace("{{" + name + "}}", (HERE / name).read_text())
     for name in ("wikidata.png", "steamspy.png", "fonts/anton.woff2", "fonts/barlow-condensed.woff2"):
@@ -87,13 +91,27 @@ def page(data):
         encoded = base64.b64encode(asset.read_bytes()).decode("ascii")
         html = html.replace("{{" + asset.stem + "}}", encoded)
     html = html.replace("{{font_license}}", (HERE / "vendor/fonts/OFL.txt").read_text(encoding="utf-8"))
-    return html.encode().replace(b"{{catalog}}", data)
+    steam = base64.b64encode(STEAM.read_bytes()) if snapshot and STEAM.exists() else b""
+    return html.encode().replace(b"{{steam_data}}", steam).replace(b"{{catalog}}", data)
+
+
+def build_site(directory, data):
+    if not STEAM.is_file():
+        raise FileNotFoundError("Run python -m database.steam before building the site")
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "index.html").write_bytes(page(data, hosted=True))
+    (directory / DOWNLOAD).write_bytes(page(data, snapshot=True))
+    shutil.copyfile(STEAM, directory / STEAM.name)
+    for name in ("social-preview.jpg", "tag-icon.png", "favicon.ico"):
+        shutil.copyfile(HERE / "docs/images" / name, directory / name)
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--db", type=Path, help="Path to games.sqlite3")
-    p.add_argument("--export", type=Path, help="Write standalone HTML and exit")
+    exports = p.add_mutually_exclusive_group()
+    exports.add_argument("--export", type=Path, help="Write standalone HTML and exit")
+    exports.add_argument("--site", type=Path, help="Build hosted files in an output directory and exit")
     p.add_argument("--port", type=int, default=8765)
     p.add_argument("--no-browser", action="store_true")
     p.add_argument("--import-tags", action="store_true",
@@ -105,16 +123,31 @@ def main():
     if args.import_tags:
         from database.build import import_tags
         import_tags(db)
+    if args.site:
+        build_site(args.site, catalog(db))
+        return
     if args.export:
         if args.export.resolve() == db.resolve():
             p.error("Choose an HTML output file separate from the database")
-        args.export.write_bytes(page(catalog(db)))
+        args.export.write_bytes(page(catalog(db), snapshot=True))
         return
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             route = urlsplit(self.path).path
-            if route not in ("/", "/catalog.json"):
+            if route in ("/steam.json.gz", "/favicon.ico", "/tag-icon.png"):
+                asset = STEAM if route == "/steam.json.gz" else HERE / "docs/images" / route[1:]
+                if not asset.is_file():
+                    self.send_error(404)
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", {".ico":"image/x-icon", ".png":"image/png", ".gz":"application/gzip"}[asset.suffix])
+                self.send_header("Content-Length", str(asset.stat().st_size))
+                self.end_headers()
+                with asset.open("rb") as f:
+                    shutil.copyfileobj(f, self.wfile)
+                return
+            if route not in ("/", "/catalog.json", "/" + DOWNLOAD):
                 self.send_error(404)
                 return
             try:
@@ -122,10 +155,10 @@ def main():
             except sqlite3.Error:
                 self.send_error(503, "Catalog unavailable")
                 return
-            if route == "/":
-                body = page(body)
+            if route != "/catalog.json":
+                body = page(body, snapshot=route == "/" + DOWNLOAD)
             self.send_response(200)
-            self.send_header("Content-Type", ("text/html" if route == "/" else "application/json") + "; charset=utf-8")
+            self.send_header("Content-Type", ("application/json" if route == "/catalog.json" else "text/html") + "; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()

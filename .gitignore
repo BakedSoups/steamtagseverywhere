@@ -10,3 +10,4 @@ __pycache__/
 *.sqlite3-wal
 GameShelf*.html
 SteamTagsEverywhere*.html
+database/data/steam.json.gz

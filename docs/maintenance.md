@@ -4,6 +4,19 @@
 
 The local server binds to 127.0.0.1 and opens SQLite in read-only mode by default. Run the refresh tools separately when you want to update the data. The viewer checks for changes every minute.
 
+## Publish the Vercel snapshot
+
+The [public catalog](https://tagshopper.com) shows the data from the last export. Local syncs do not change the hosted copy. After refreshing the data, run these commands from the repository root with the Vercel CLI signed in to the project team.
+
+```sh
+site_dir=$(mktemp -d) &&
+python3 game_shelf.py --export "$site_dir/index.html" &&
+cp docs/images/social-preview.jpg "$site_dir/" &&
+vercel deploy "$site_dir" --prod --scope bakedsoups-projects --project steamtagseverywhere --yes
+```
+
+This publishes the standalone HTML catalog and its [link preview image](images/social-preview.jpg). The SQLite file stays local. The hosted page shows the last price check and loads images from Steam.
+
 ## Build a database offline
 
 Run commands from the repository root. The [database tools](../database/) keep their SQLite database and JSON snapshots in `database/data/`. The viewer opens `database/data/games.sqlite3` by default.

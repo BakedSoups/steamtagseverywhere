@@ -1,16 +1,35 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-mode="{{mode}}">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark">
 <title>Steam Tags Everywhere</title>
+<link rel="icon" href="tag-icon.png" sizes="180x180" type="image/png">
+<link rel="apple-touch-icon" href="tag-icon.png">
+<meta name="description" content="Find Nintendo Switch games by Steam tags and reviews. Include or exclude tags, browse screenshots, and sort by eShop discounts.">
+<link rel="canonical" href="https://tagshopper.com/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Steam Tags Everywhere">
+<meta property="og:url" content="https://tagshopper.com/">
+<meta property="og:title" content="Steam Tags Everywhere | Find Nintendo Switch games by Steam tags">
+<meta property="og:description" content="Filter by Steam reviews, include or exclude tags, browse screenshots, and sort by Nintendo eShop discounts.">
+<meta property="og:image" content="https://tagshopper.com/social-preview.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Steam Tags Everywhere with Co-op, Roguelike and review filters beside covers for Stardew Valley, Hades and Hollow Knight.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Steam Tags Everywhere | Find Nintendo Switch games by Steam tags">
+<meta name="twitter:description" content="Filter by Steam reviews, include or exclude tags, browse screenshots, and sort by Nintendo eShop discounts.">
+<meta name="twitter:image" content="https://tagshopper.com/social-preview.jpg">
+<meta name="twitter:image:alt" content="Steam Tags Everywhere with Co-op, Roguelike and review filters beside covers for Stardew Valley, Hades and Hollow Knight.">
 <style>{{vendor/bootstrap.min.css}}
 {{style.css}}</style>
 </head>
 <body>
 {{vendor/icons.svg}}
 <header><div class="wrap top">
-<a class="brand" href="./" aria-label="Steam Tags Everywhere home"><i data-icon="tag-fill"></i>Steam Tags Everywhere</a>
+<div class="brand"><button id="storeToggle" aria-label="Browse Steam games" title="Browse Steam games" aria-pressed="false"><i data-icon="tag-fill"></i></button><a href="./" id="home" aria-label="Steam Tags Everywhere home">Steam Tags Everywhere</a></div>
 <div class="search"><i data-icon="search"></i><input type="search" placeholder="Search by title or Steam app ID" autocomplete="off" aria-label="Search by title or Steam app ID" id="search"><button aria-label="Clear search" id="clear" hidden><i data-icon="x-lg"></i></button><kbd>/</kbd></div>
 <div class="credits">
 <div class="sources">
@@ -20,15 +39,15 @@
 </div>
 <a class="btn btn-outline-primary github" href="https://github.com/BakedSoups/steamtagseverywhere" target="_blank" rel="noopener noreferrer" aria-label="Star Steam Tags Everywhere on GitHub">
 <i data-icon="github"></i>Star it!
-<span class="stars"><i data-icon="star-fill"></i><span id="starCount" title="GitHub stars unavailable">—</span></span>
+<span class="stars"><i data-icon="star-fill"></i><span id="starCount" title="GitHub stars unavailable">…</span></span>
 </a>
 </div>
 </div></header>
 <main class="wrap">
 <div class="toolbar">
 <div class="heading">
-<div class="catalogTitle"><h1>Catalog</h1><span id="niche" role="status" hidden>Woah, niche stuff!</span></div>
-<div class="matches" aria-live="polite" aria-atomic="true"><span id="count"></span> from <span role="img" aria-label="Steam" title="Steam"><i data-icon="steam"></i></span> and <span role="img" aria-label="Switch" title="Switch"><i data-icon="nintendo-switch"></i></span></div>
+<div class="catalogTitle"><h1 id="modeTitle">Catalog</h1><span id="niche" role="status" hidden>Woah, niche stuff!</span></div>
+<div class="matches" aria-live="polite" aria-atomic="true"><span id="count"></span><span id="matchFrom">from</span><span role="img" aria-label="Steam" title="Steam"><i data-icon="steam"></i></span><span id="switchMatch">and <span role="img" aria-label="Switch" title="Switch"><i data-icon="nintendo-switch"></i></span></span></div>
 </div>
 <div class="tools">
 <div class="metrics">
@@ -42,7 +61,7 @@
 <input type="number" inputmode="numeric" min="0" placeholder="Max" id="maxCount" aria-label="Maximum Steam review count">
 </div>
 <div class="rangeFilter">
-<label for="sale">Switch discount</label><output id="saleValue" for="sale">Any</output>
+<label id="saleLabel" for="sale">Switch discount</label><output id="saleValue" for="sale">Any</output>
 <input class="form-range" type="range" id="sale" min="0" max="100" step="1" value="0" aria-label="Minimum Switch discount">
 </div>
 </div>
@@ -59,7 +78,7 @@
 <option value="featured">Featured</option>
 <option value="relevance" title="Many reviews and a high percentage of positive ratings">Relevance</option>
 <option value="name">Title A–Z</option>
-<option value="switch">Lowest Switch price</option>
+<option value="price" id="priceSort">Lowest Switch price</option>
 <option value="saving">Biggest discount</option>
 </select><i data-icon="chevron-down"></i></label>
 <div class="layout" role="group" aria-label="Catalog layout">
@@ -68,12 +87,14 @@
 <button aria-label="Gallery view" title="Gallery · Steam screenshots" aria-pressed="false" id="gallery"><i data-icon="images"></i></button>
 </div>
 </div></div>
+<div id="storeStatus" role="status" hidden></div>
 <div id="filters"></div>
 <div id="results"></div>
 <section id="empty" hidden><i data-icon="search"></i><h2>No games found</h2><p id="emptyReason">Try a different title, app ID or filter.</p><button class="btn btn-secondary control" id="reset">Reset filters</button></section>
 <div id="pages"></div>
 <footer>
 <span id="updated"></span>
+<a id="download" href="SteamTagsEverywhere.html" download>Download app &darr;</a>
 </footer>
 </main>
 <dialog id="info" aria-labelledby="gameName"><button id="close" aria-label="Close details"><i data-icon="x-lg"></i></button><div id="details"></div></dialog>
@@ -87,5 +108,6 @@
 <button id="closeShot" aria-label="Close screenshot" autofocus><i data-icon="x-lg"></i></button>
 </div></dialog>
 <script id="data" type="application/json">{{catalog}}</script>
+<script id="steamData" type="application/octet-stream">{{steam_data}}</script>
 <script>{{shelf.js}}</script>
 </body></html>

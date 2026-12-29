@@ -1,5 +1,9 @@
 "use strict";
 const $ = id => document.getElementById(id);
+const snapshot=document.documentElement.dataset.mode==='snapshot';
+const hosted=document.documentElement.dataset.mode==='hosted';
+let steamMode=false, steamGames=null, switchGames=JSON.parse($('data').textContent);
+$('download').hidden=snapshot;
 function icon(name) {
   return '<svg aria-hidden="true" class="ico" viewBox="0 0 16 16"><use href="#bi-'+name+'"></use></svg>';
 }
@@ -10,27 +14,83 @@ function escapeHTML(s){
 // Each tag can be included, excluded, or absent from the map.
 const filters=new Map();
 const featured=['413150','1145360','367520','504230','2379780','1868140','268910','588650','632470','646570','105600','391540','1313140','620','553420','1055540','972660','1030300','261570','292030'];
+const steamFeatured=['730','1245620','1086940','1091500','570','440','413150','1174180','105600','1145360','620','367520','292030','646570','2379780','1054490'];
 const byName = new Intl.Collator('en',{sensitivity:'base',numeric:true});
 const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/['’]/g,'').replace(/[^\p{L}\p{N}+]+/gu,' ').trim();
-let games, byID, tagCounts, page=1, opened=null;
+let games, byID, tagCounts, results, page=1, opened=null;
 const size=24;
 function prepare(records) {
   games=records;
   byID=new Map();
+  const picks=steamMode?steamFeatured:featured;
   let checked=0;
   for(const g of games){
-    g.key=norm(g.name);
-    g.text=norm([g.name,...g.names,...g.slugs,g.id].join(' '));
-    g.rank=featured.indexOf(g.id);
-    if(g.rank<0)g.rank=featured.length;
+    g.key??=norm(g.name);
+    g.text??=steamMode?g.key+' '+g.id:norm([g.name,...g.names,...g.slugs,g.id].join(' '));
+    g.rank=picks.indexOf(g.id);
+    if(g.rank<0)g.rank=picks.length;
     // Weight sentiment strongly and give each additional review diminishing influence.
     const r=g.reviews;
     g.relevance=r?.count ? (r.positive/100)**2 * Math.log1p(r.count) : -1;
     byID.set(g.id,g);
-    checked=Math.max(checked,...g.switch.map(s=>s[1]?.[2]||0));
+    if(steamMode)checked=Math.max(checked,g.offer?.[2]||0);
+    else checked=Math.max(checked,...g.switch.map(s=>s[1]?.[2]||0));
   }
-  $('updated').textContent=(location.protocol==='file:'?'Snapshot · ':'')+(checked?'Last price check '+new Date(checked*1000).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'No prices checked');
+  $('updated').textContent=(snapshot?'Snapshot · ':'')+(checked?'Last price check '+new Date(checked*1000).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'No prices checked');
 }
+async function loadSteam(){
+  const embedded=$('steamData').textContent;
+  let stream;
+  if(embedded){
+    const bytes=Uint8Array.fromBase64?Uint8Array.fromBase64(embedded):Uint8Array.from(atob(embedded),c=>c.charCodeAt(0));
+    stream=new Blob([bytes]).stream();
+  }else{
+    const response=await fetch('steam.json.gz');
+    if(!response.ok)throw Error('Steam catalog missing');
+    stream=response.body;
+  }
+  const {checked,tags,games:rows}=await new Response(stream.pipeThrough(new DecompressionStream('gzip'))).json();
+  if(!rows.length)throw Error('Empty Steam catalog');
+  const records=rows.map(([id,name,ids,price,r,screenshots])=>({
+    id:String(id),name,tags:ids.map(id=>tags[id]).filter(Boolean),screenshots,
+    reviews:r?{count:r[0],positive:r[1],label:r[2]}:null,
+    offer:price?[price[0],price[1],checked,price[2]]:null,
+  }));
+  // Compute alphabetical order once for the larger Steam catalog.
+  records.sort((a,b)=>byName.compare(a.name,b.name));
+  records.forEach((g,i)=>g.order=i);
+  return records;
+}
+async function changeStore(steam){
+  const toggle=$('storeToggle'),status=$('storeStatus');
+  if(toggle.disabled||steamMode===steam)return;
+  status.hidden=true;
+  if(steam&&!steamGames){
+    toggle.disabled=true;
+    status.hidden=false;
+    status.textContent='Loading Steam games…';
+    try{
+      steamGames=await loadSteam();
+    }catch{
+      status.textContent='Could not load the Steam catalog. Click the blue tag to retry.';
+      return;
+    }finally{toggle.disabled=false}
+  }
+  status.hidden=true;
+  steamMode=steam;
+  const store=steam?'Steam':'Switch';
+  toggle.title=steam?'Browse Switch games':'Browse Steam games';
+  toggle.setAttribute('aria-label',toggle.title);
+  press('storeToggle',steam);
+  $('modeTitle').textContent=steam?'Steam':'Catalog';
+  $('switchMatch').hidden=$('matchFrom').hidden=steam;
+  $('saleLabel').textContent=store+' discount';
+  $('sale').setAttribute('aria-label','Minimum '+store+' discount');
+  $('priceSort').textContent='Lowest '+store+' price';
+  prepare(steam?steamGames:switchGames);
+  render(true);
+}
+$('storeToggle').onclick=()=>changeStore(!steamMode);
 function money(value){return value===0?'Free':'$'+(value/100).toFixed(2)}
 function discount(p){
   if(p?.[1]==null||!p[0]||p[1]>=p[0])return 0;
@@ -51,7 +111,8 @@ function row(p){
   }else if(p?.[0]!=null){
     value=money(p[0])+'<span class="na">Base</span>';
   }else value='<span class="na">Price unavailable</span>';
-  return '<div class="row" title="Nintendo Switch"><span class="sr-only">Nintendo Switch price </span>'+icon('nintendo-switch')+'<span class="price">'+value+'</span></div>';
+  const store=steamMode?'Steam':'Nintendo Switch';
+  return '<div class="row" title="'+store+'"><span class="sr-only">'+store+' price </span>'+icon(steamMode?'steam':'nintendo-switch')+'<span class="price">'+value+'</span></div>';
 }
 function cover(g) {
   return '<div class="cover"><img loading="lazy" alt="" referrerpolicy="no-referrer" src="https://shared.steamstatic.com/store_item_assets/steam/apps/'+encodeURIComponent(g.id)+'/header.jpg"></div>';
@@ -193,7 +254,7 @@ function matchResults(){
       if(!g.reviews || g.reviews.count<min || g.reviews.count>max)return false;
     }
     if(minReviews && (!g.reviews?.count || g.reviews.positive<minReviews))return false;
-    g.offer=switchPrice(g,minDiscount,sort);
+    if(!steamMode)g.offer=switchPrice(g,minDiscount,sort);
     return discount(g.offer)>=minDiscount &&
       selected.every(([tag,mode])=>g.tags.includes(tag)===(mode==='include')) &&
       words.every(w=>g.text.includes(w));
@@ -205,8 +266,8 @@ function matchResults(){
     if(sort==='featured')order=score(a)-score(b)||a.rank-b.rank;
     if(sort==='relevance')order=b.relevance-a.relevance;
     if(sort==='saving')order=discount(b.offer)-discount(a.offer);
-    if(sort==='switch')order=cost(a)-cost(b);
-    return order||byName.compare(a.name,b.name);
+    if(sort==='price')order=cost(a)-cost(b);
+    return order||(steamMode?a.order-b.order:byName.compare(a.name,b.name));
   });
 }
 function press(id,state){$(id).setAttribute('aria-pressed',String(state))}
@@ -225,23 +286,20 @@ function render(resetPage=false){
   clearTimeout(sliderTimer);
   sliderTimer=null;
   if(resetPage)page=1;
-  const results=matchResults(), count=results.length, last=Math.ceil(count/size);
+  results=matchResults();
+  const count=results.length, last=Math.ceil(count/size);
   page=Math.max(1,Math.min(page,last));
   updateSliders();
   $('clear').hidden=!$('search').value;
   document.querySelector('kbd').hidden=!$('clear').hidden;
-  $('count').textContent=count.toLocaleString('en-US')+(count===1?' Steam game matching':' Steam games matching');
+  $('count').textContent=count.toLocaleString('en-US')+(count===1?' Steam game':' Steam games')+(steamMode?'':' matching');
   $('tags').querySelector('span').textContent=filters.size?'Tags ('+filters.size+')':'Tags';
   $('clearTags').disabled=!filters.size;
   $('filters').innerHTML=[...filters].map(([tag,mode])=>{
     const label=(mode==='exclude'?'Without ':'')+escapeHTML(tag);
     return '<button class="chip '+mode+'" data-tag="'+escapeHTML(tag)+'" data-mode="remove" aria-label="Remove filter '+label+'">'+label+icon('x-lg')+'</button>';
   }).join('');
-  // Count before pagination and keep active filters available even at zero.
-  tagCounts=new Map([...filters.keys()].map(t=>[t,0]));
-  for(const game of results){
-    for(const t of game.tags)tagCounts.set(t,(tagCounts.get(t)||0)+1);
-  }
+  tagCounts=null;
   if(!$('tagMenu').hidden)showOptions();
   renderCards(results.slice((page-1)*size,page*size));
   $('empty').hidden=!!count;
@@ -266,18 +324,26 @@ function detail(g){
   function store([slug,p]){
     const time=p?.[2]?'<p>Checked '+new Date(p[2]*1000).toLocaleString()+
       (discount(p)&&p[3]?' · Sale ends '+new Date(p[3]*1000).toLocaleString():'')+'</p>':'';
-    const url='https://www.nintendo.com/us/store/products/'+encodeURIComponent(slug)+'/';
-    return (g.switch.length>1?'<p>'+escapeHTML(slug)+'</p>':'')+row(p)+
-      '<a class="btn btn-secondary link" href="'+url+'" target="_blank" rel="noopener noreferrer">View on Nintendo eShop'+icon('box-arrow-up-right')+'</a>'+time;
+    const url=steamMode?'https://store.steampowered.com/app/'+encodeURIComponent(g.id)+'/':
+      'https://www.nintendo.com/us/store/products/'+encodeURIComponent(slug)+'/';
+    return (g.switch?.length>1?'<p>'+escapeHTML(slug)+'</p>':'')+row(p)+
+      '<a class="btn btn-secondary link" href="'+url+'" target="_blank" rel="noopener noreferrer">View on '+
+      (steamMode?'Steam':'Nintendo eShop')+icon('box-arrow-up-right')+'</a>'+time;
   }
   $('details').innerHTML=cover(g)+'<div class="detailbody"><h2 id="gameName">'+escapeHTML(g.name)+'</h2>'+
     '<p>Steam app ID '+escapeHTML(g.id)+(g.reviews?.appId?' · Reviews from app '+escapeHTML(g.reviews.appId):'')+'</p>'+reviewRow(g,true)+
     '<a class="btn btn-secondary link" href="'+reviewsUrl+'" target="_blank" rel="noopener noreferrer">Read Steam reviews'+icon('box-arrow-up-right')+'</a>'+
-    (g.switch.map(store).join('')||'<p>No Switch listing in the catalog.</p>')+
+    (steamMode?store([g.id,g.offer]):g.switch.map(store).join('')||'<p>No Switch listing in the catalog.</p>')+
     '<h3>Steam tags</h3>'+tagList(g,true)+'</div>';
   if(!$('info').open)$('info').showModal();
 }
 function showOptions(){
+  if(!tagCounts){
+    tagCounts=new Map([...filters.keys()].map(t=>[t,0]));
+    for(const game of results){
+      for(const t of game.tags)tagCounts.set(t,(tagCounts.get(t)||0)+1);
+    }
+  }
   const term=norm($('tagSearch').value);
   const focused=$('options').contains(document.activeElement)?document.activeElement.dataset:null;
   const options=[...tagCounts.keys()].filter(t=>norm(t).includes(term))
@@ -306,7 +372,7 @@ function reset(){
   $('search').value='';$('sort').value='featured';render(true);
 }
 $('reset').onclick=reset;
-document.querySelector('.brand').onclick=e=>{e.preventDefault();reset()};
+$('home').onclick=e=>{e.preventDefault();reset()};
 const metrics=document.querySelector('.metrics');
 metrics.oninput=e=>{
   if(e.target.type!=='range' || !e.target.matches(':active'))return render(true);
@@ -374,7 +440,8 @@ document.addEventListener('keydown',e=>{
     e.preventDefault();menu(false);$('search').focus();
   }
 });
-prepare(JSON.parse($('data').textContent));render();
+prepare(switchGames);render();
+if(location.hash==='#steam')changeStore(true);
 async function refreshStars(){
   const link=document.querySelector('.github');
   const url='https://api.github.com/repos'+new URL(link.href).pathname;
@@ -400,10 +467,16 @@ setInterval(()=>{if(!document.hidden)refreshStars()},600000);
 async function refresh(){
   if(document.hidden)return;
   try {
-    const r=await fetch('/catalog.json',{cache:'no-store'});
+    const url=hosted?'https://raw.githubusercontent.com/BakedSoups/steamtagseverywhere/catalog-data/catalog.json':'/catalog.json';
+    const r=await fetch(url,{credentials:'omit',cache:hosted?'default':'no-store'});
     if(!r.ok)throw Error();
-    prepare(await r.json());render();
+    const records=await r.json();
+    if(!Array.isArray(records)||!records.length)throw Error();
+    switchGames=records;
+    if(steamMode)return;
+    prepare(records);render();
     if(opened&&byID.has(opened))detail(byID.get(opened));
-  }catch{$('updated').textContent='Refresh failed · Showing previously loaded data'}
+  }catch{if(!steamMode)$('updated').textContent='Refresh failed · Showing previously loaded data'}
 }
-if(location.protocol==='http:'||location.protocol==='https:')setInterval(refresh,60000);
+if(hosted)refresh();
+if(!snapshot)setInterval(refresh,hosted?900000:60000);
