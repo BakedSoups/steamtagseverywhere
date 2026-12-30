@@ -6,16 +6,26 @@ The local server binds to 127.0.0.1 and opens SQLite in read-only mode by defaul
 
 ## Publish the Vercel snapshot
 
-The [public catalog](https://tagshopper.com) shows the data from the last export. Local syncs do not change the hosted copy. After refreshing the data, run these commands from the repository root with the Vercel CLI signed in to the project team.
+The root `index.html` is a template. [vercel.json](../vercel.json) runs `python3 game_shelf.py --site dist` and publishes only `dist/`. The build embeds the styles, icons, scripts and Switch catalog. It also packages the Steam catalog, the offline download and the link preview.
+
+To preview the build locally, run
 
 ```sh
-site_dir=$(mktemp -d) &&
-python3 game_shelf.py --export "$site_dir/index.html" &&
-cp docs/images/social-preview.jpg "$site_dir/" &&
-vercel deploy "$site_dir" --prod --scope bakedsoups-projects --project steamtagseverywhere --yes
+python3 game_shelf.py --site dist
+python3 -m http.server 8765 --bind 127.0.0.1 --directory dist
 ```
 
-This publishes the standalone HTML catalog and its [link preview image](images/social-preview.jpg). The SQLite file stays local. The hosted page shows the last price check and loads images from Steam.
+Open [the preview](http://127.0.0.1:8765/) and click the blue tag to check the Steam catalog. Keep `database/data/steam.json.gz` and the icons in `docs/images/` in Git so a fresh checkout has all the build inputs.
+
+To publish the current data to [tagshopper.com](https://tagshopper.com), run `vercel deploy --prod` from the linked repository root. Local database changes only reach the site when you deploy or publish a catalog update.
+
+## Daily Switch prices
+
+The [GitHub Actions workflow](../.github/workflows/refresh-catalog.yml) runs when the workflow file changes on `main` and daily at 10:17 UTC (2:17 AM PST or 3:17 AM PDT). To run it manually, open **Actions → Refresh Switch prices → Run workflow** on `main`.
+
+The job checks US Nintendo eShop prices with `python -m database.publish`. It publishes only `catalog.json` on the `catalog-data` branch using the repository's built-in Actions token. If fewer than 90% of known listings have fresh prices, the job fails and leaves the previous feed in place.
+
+The hosted page loads its bundled catalog first, then checks the [price feed](https://raw.githubusercontent.com/BakedSoups/steamtagseverywhere/catalog-data/catalog.json) on load and every 15 minutes while visible. Check **Last price check** at the bottom of the Switch catalog to verify the update. The Steam-only catalog, Wikidata matches, reviews, tags and downloadable HTML stay at their bundled versions until rebuilt.
 
 ## Build a database offline
 

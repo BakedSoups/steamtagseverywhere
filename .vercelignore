@@ -1,0 +1,12 @@
+.env*
+.aws/
+.codex/
+.agents/
+venv/
+.venv/
+__pycache__/
+dist/
+SteamTagsEverywhere*.html
+*.sqlite3-journal
+*.sqlite3-shm
+*.sqlite3-wal

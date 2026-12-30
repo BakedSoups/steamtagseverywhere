@@ -469,6 +469,8 @@ async function refresh(){
   try {
     const url=hosted?'https://raw.githubusercontent.com/BakedSoups/steamtagseverywhere/catalog-data/catalog.json':'/catalog.json';
     const r=await fetch(url,{credentials:'omit',cache:hosted?'default':'no-store'});
+    // The hosted catalog can run entirely from the build until a feed is published.
+    if(hosted && r.status===404)return;
     if(!r.ok)throw Error();
     const records=await r.json();
     if(!Array.isArray(records)||!records.length)throw Error();

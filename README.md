@@ -29,6 +29,8 @@ For example, Wikidata pairs *Stardew Valley*’s Steam ID `413150` with `stardew
 
 ## How the database is built and synced
 
+The [daily GitHub Actions workflow](docs/maintenance.md#daily-switch-prices) refreshes US Switch prices and discounts for the hosted site. The diagram below shows how the local database and watcher work.
+
 The repository includes a ready-to-use database. To rebuild it offline, run `python3 -m database.build`. It reads `games.json` and `store_tags.json` and preserves existing prices and SteamSpy votes.
 
 ```mermaid

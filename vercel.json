@@ -1,0 +1,5 @@
+{
+  "framework": null,
+  "buildCommand": "python3 game_shelf.py --site dist",
+  "outputDirectory": "dist"
+}
